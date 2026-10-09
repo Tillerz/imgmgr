@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import { rename, mkdir, copyFile, unlink } from 'fs/promises';
 import { join, dirname, basename } from 'path';
 import db from './db.js';
@@ -14,6 +15,15 @@ async function moveFile(src, dest) {
       await unlink(src);
     } else throw err;
   }
+}
+
+// A trashed row stores an absolute path into TRASH_DIR, which goes stale when
+// the project directory moves. Fall back to the same file name in the current
+// TRASH_DIR so restore and purge still find the file.
+function trashedFilePath(p) {
+  if (!p || existsSync(p)) return p;
+  const current = join(TRASH_DIR, basename(p));
+  return existsSync(current) ? current : p;
 }
 
 // Soft-delete: move each image's file into TRASH_DIR and flag the row.
@@ -54,9 +64,10 @@ export async function restoreImages(ids) {
     const img = db.prepare('SELECT * FROM images WHERE id = ?').get(id);
     if (!img || !img.trashed_at) continue;
     const target = img.original_path || img.path;
+    const src = trashedFilePath(img.path);
     try {
-      if (img.path && img.path !== target) {
-        try { await moveFile(img.path, target); }
+      if (src && src !== target) {
+        try { await moveFile(src, target); }
         catch (err) { if (err.code !== 'ENOENT') throw err; }
       } else {
         await mkdir(dirname(target), { recursive: true });
@@ -88,7 +99,7 @@ export async function purgeImages(ids) {
   let purged = 0;
   for (const img of rows) {
     try {
-      await unlink(img.path);
+      await unlink(trashedFilePath(img.path));
     } catch (err) {
       if (err.code !== 'ENOENT') { errors.push({ id: img.id, error: err.message }); continue; }
     }

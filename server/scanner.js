@@ -168,12 +168,15 @@ export async function reconcileMoves(diskPaths, onProgress) {
 // here, a share that fails to mount can't cost the user any data — rows are
 // only ever removed by an explicit purge (DELETE /api/images/missing).
 //
+// Trashed rows are skipped: their path points into TRASH_DIR, which goes stale
+// when the project directory moves, and trash.js resolves that on its own.
+//
 // Returns { missing, returned } — how many rows changed state this pass.
 export function syncMissingFlags() {
   const now = Date.now();
   const markMissing = db.prepare('UPDATE images SET missing_at = ? WHERE id = ? AND missing_at IS NULL');
   const markPresent = db.prepare('UPDATE images SET missing_at = NULL WHERE id = ? AND missing_at IS NOT NULL');
-  const rows = db.prepare('SELECT id, path, missing_at FROM images').all();
+  const rows = db.prepare('SELECT id, path, missing_at FROM images WHERE trashed_at IS NULL').all();
   let missing = 0, returned = 0;
   db.transaction(() => {
     for (const row of rows) {
