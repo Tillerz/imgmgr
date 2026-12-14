@@ -23,11 +23,11 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
-    "vite": "^5.1.6"
+    "vite": "^7.3.8"
   },
   "allowScripts": {
     "better-sqlite3@9.6.0": true,
-    "sharp@0.35.3": true,
-    "esbuild@0.21.5": true
+    "sharp@0.35.6": true,
+    "esbuild@0.28.2": true
   }
 }
