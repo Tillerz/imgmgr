@@ -14,8 +14,8 @@ npm start       # serve dist/ via Express
 **The user runs the server themselves.** Do not start long-lived servers. For checks, hit the
 user's instance if it is up, or use `scripts/apicheck.mjs` (throwaway port, no scan).
 
-**`node --watch` does not hot-reload here** (WSL2 inotify). After editing `server/**`, tell the
-user to restart. Client changes are picked up by Vite normally.
+**`npm run dev` uses `node --watch`: saving a file in `server/**` restarts the user's live server**
+(seen 2026-12-14). Test server edits in a copy first, then save the finished version. Client changes are picked up by Vite normally.
 
 ## Layout
 
@@ -32,7 +32,7 @@ server/           Express API + all domain logic
   trash.js        soft delete: trash / restore / purge
   caption.js      SDNext VQA captioning
   migrate.js      one-time backfills (guarded, run at startup)
-  watcher.js      chokidar on today's dated folder (opt-in)
+  watcher.js      lists today's dated folder every few seconds, indexes new images
   backup.js       daily DB copy to config.backupDir (off when empty); snapshot runs in backup-worker.js
   events.js       SSE client registry + broadcast
   routes/         images.js (the big one), folders.js, duplicates.js, tags.js, phrases.js
@@ -86,6 +86,9 @@ Boundaries that are real:
   what makes an unmounted share harmless.
 - **Moved/renamed files are matched by content hash** before indexing and flagging
   (`reconcileMoves`), so ratings/tags/captions survive an external `mv`.
+- **Don't detect new files by a folder's mtime** (as chokidar's polling does). On the CIFS share the
+  client can serve an outdated folder mtime for minutes, so new images were missed. `watcher.js`
+  lists the folder on every poll instead.
 - **Starred images (favorite > 0) are protected** from every delete path.
 - **There is no auth**, so writes are gated on `Origin` (`config.allowedOrigins`) and any path in a
   request body must pass `isInsideImageRoot()` from `config.js`. Use that helper for every new
