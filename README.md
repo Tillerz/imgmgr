@@ -367,7 +367,7 @@ Settings/Image Paths:
 
 ### Live updates
 
-Set `"watchForChanges": true` in `config.json` and restart the server. imgmgr watches today's dated subfolder (`YYYY/YYYY-MM-DD/`) for new files. When a new image is detected a banner appears at the top of the grid — click it to refresh.
+Set `"watchForChanges": true` in `config.json` and restart the server. imgmgr watches today's dated subfolder (`YYYY/YYYY-MM-DD/`) for new files. When a new image is detected a banner appears at the top of the grid — click it to refresh. If an image disappears from that folder it is marked as offline, not removed, so its rating and tags are kept.
 
 **NOTE**: this feature expects you to have a folder structure like this:
 

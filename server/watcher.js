@@ -60,6 +60,8 @@ function watchDay(dayFolder) {
     try {
       ensureFolder(dirname(filePath));
       await indexFile(filePath);
+      // indexFile skips unchanged files, so a file that came back needs this.
+      db.prepare('UPDATE images SET missing_at = NULL WHERE path = ? AND missing_at IS NOT NULL').run(filePath);
       broadcast('images:changed');
       console.log(`[watch] +${filePath}`);
     } catch (err) {
@@ -73,8 +75,9 @@ function watchDay(dayFolder) {
   });
 
   activeWatcher.on('unlink', (filePath) => {
-    const row = db.prepare('SELECT id FROM images WHERE path = ?').get(filePath);
-    if (row) { db.prepare('DELETE FROM images WHERE id = ?').run(row.id); broadcast('images:changed'); }
+    // Flag only, never delete: a share that drops out looks the same as a delete.
+    const r = db.prepare('UPDATE images SET missing_at = ? WHERE path = ? AND missing_at IS NULL').run(Date.now(), filePath);
+    if (r.changes) broadcast('images:changed');
     console.log(`[watch] -${filePath}`);
   });
 

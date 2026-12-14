@@ -171,8 +171,11 @@ export async function reconcileMoves(diskPaths, onProgress) {
 // Trashed rows are skipped: their path points into TRASH_DIR, which goes stale
 // when the project directory moves, and trash.js resolves that on its own.
 //
+// `present` holds paths the caller has already seen on disk. Only the others are
+// looked up, because each lookup is a round trip on a network share.
+//
 // Returns { missing, returned } — how many rows changed state this pass.
-export function syncMissingFlags() {
+export function syncMissingFlags(present = new Set()) {
   const now = Date.now();
   const markMissing = db.prepare('UPDATE images SET missing_at = ? WHERE id = ? AND missing_at IS NULL');
   const markPresent = db.prepare('UPDATE images SET missing_at = NULL WHERE id = ? AND missing_at IS NOT NULL');
@@ -180,7 +183,7 @@ export function syncMissingFlags() {
   let missing = 0, returned = 0;
   db.transaction(() => {
     for (const row of rows) {
-      if (existsSync(row.path)) {
+      if (present.has(row.path) || existsSync(row.path)) {
         if (row.missing_at != null) { markPresent.run(row.id); returned++; }
       } else if (row.missing_at == null) {
         markMissing.run(now, row.id); missing++;
@@ -190,33 +193,38 @@ export function syncMissingFlags() {
   return { missing, returned };
 }
 
-function collectFolders(root) {
-  const folders = new Set();
-  function walk(dir) {
-    folders.add(dir);
+// Walk the library once, collecting every folder plus each image's mtime.
+//
+// Each file is stat'ed straight after its folder is listed: on a network share
+// the listing already carries the attributes and the client caches them for
+// about a second, so these stats cost nothing. Stat'ing in a later pass is a
+// round trip per file (~25 s instead of ~0.5 s on 100k images).
+//
+// Returns { folders, files } — files maps path -> mtime (null if unreadable).
+async function walkLibrary(root, onProgress) {
+  const folders = [];
+  const files = new Map();
+  async function walk(dir) {
+    folders.push(dir);
     let entries;
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    const subdirs = [];
     for (const e of entries) {
-      if (!e.isDirectory()) continue;
       const full = join(dir, e.name);
-      if (full === TRASH_DIR) continue; // never index the trash folder
-      walk(full);
+      if (e.isDirectory()) {
+        if (full !== TRASH_DIR) subdirs.push(full); // never index the trash folder
+      } else if (EXT_RE.test(e.name)) {
+        let mtime = null;
+        try { mtime = Math.floor(statSync(full).mtimeMs); } catch { /* indexFile reports it */ }
+        files.set(full, mtime);
+      }
     }
+    onProgress?.({ folders: folders.length, files: files.size });
+    await new Promise(setImmediate); // keep the server responsive between folders
+    for (const d of subdirs) await walk(d);
   }
-  walk(root);
-  return folders;
-}
-
-function* walkFiles(dir) {
-  let entries;
-  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-  for (const e of entries) {
-    const full = join(dir, e.name);
-    if (e.isDirectory()) {
-      if (full === TRASH_DIR) continue; // skip trashed files
-      yield* walkFiles(full);
-    } else if (EXT_RE.test(e.name)) yield full;
-  }
+  await walk(root);
+  return { folders, files };
 }
 
 export async function runScan(onProgress) {
@@ -227,30 +235,35 @@ export async function runScan(onProgress) {
   let indexed = 0, skipped = 0, errors = 0, moved = 0, missing = 0, returned = 0;
 
   try {
+    // Walk once and reuse the result: move reconciliation needs the full set of
+    // paths on disk before anything is indexed or flagged.
+    const { folders, files } = await walkLibrary(config.imageRoot, (p) => onProgress?.({ ...p, phase: 'walk' }));
+    const onDisk = new Set(files.keys());
+
     // Index folders
-    for (const folderPath of collectFolders(config.imageRoot)) {
+    for (const folderPath of folders) {
       const name = basename(folderPath) || folderPath;
       const parent = dirname(folderPath) === folderPath ? null : dirname(folderPath);
       upsertFolder.run(folderPath, name, parent);
     }
 
-    // Walk once and reuse the list: move reconciliation needs the full set of
-    // paths on disk before anything is indexed or pruned.
-    const files = [...walkFiles(config.imageRoot)];
-    moved = await reconcileMoves(new Set(files), (p) => onProgress?.({ ...p, phase: 'moves' }));
+    moved = await reconcileMoves(onDisk, (p) => onProgress?.({ ...p, phase: 'moves' }));
 
     // Index files
-    for (const filePath of files) {
+    for (const [filePath, mtime] of files) {
       try {
-        await indexFile(filePath);
+        const known = getImageByPath.get(filePath);
+        if (!known || known.mtime !== mtime) await indexFile(filePath);
         indexed++;
         if (onProgress) onProgress({ indexed, errors });
       } catch {
         errors++;
+        onDisk.delete(filePath); // may have vanished mid-scan — let the flag pass check
       }
     }
 
-    ({ missing, returned } = syncMissingFlags());
+    onProgress?.({ phase: 'missing' });
+    ({ missing, returned } = syncMissingFlags(onDisk));
   } finally {
     scanRunning = false;
   }

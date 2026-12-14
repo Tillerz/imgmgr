@@ -169,14 +169,20 @@ app.listen(config.port, () => {
 
   if (config.scanOnStart) {
     console.log('Starting initial scan...');
-    runScan(({ indexed, phase, hashed, total }) => {
-      if (phase === 'moves') process.stdout.write(`\rChecking for moved files ${hashed}/${total}...`);
-      else if (indexed % 50 === 0) process.stdout.write(`\rIndexed ${indexed} images...`);
+    let lastPhase;
+    runScan(({ indexed, phase = 'index', folders, files, hashed, total }) => {
+      if (lastPhase && phase !== lastPhase) process.stdout.write('\n');
+      lastPhase = phase;
+      if (phase === 'walk') process.stdout.write(`\rReading folders: ${folders} folders, ${files} images...`);
+      else if (phase === 'moves') process.stdout.write(`\rChecking for moved files ${hashed}/${total}...`);
+      else if (phase === 'missing') process.stdout.write('Looking for missing files...');
+      else if (indexed % 50 === 0) process.stdout.write(`\rChecked ${indexed} images...`);
     }).then(r => {
-      if (r.moved) console.log(`\nRelocated ${r.moved} moved/renamed file(s), keeping their ratings and tags`);
+      process.stdout.write('\n');
+      if (r.moved) console.log(`Relocated ${r.moved} moved/renamed file(s), keeping their ratings and tags`);
       if (r.missing) console.log(`${r.missing} file(s) are offline — entries and thumbnails kept (see "Delete orphaned data" in the UI)`);
       if (r.returned) console.log(`${r.returned} previously offline file(s) are back`);
-      console.log(`\nScan done: ${r.indexed} images, ${r.errors} errors`);
+      console.log(`Scan done: ${r.indexed} images, ${r.errors} errors`);
       broadcast('images:changed');
       startWatcher();
     }).catch(e => console.error('Scan error:', e));
