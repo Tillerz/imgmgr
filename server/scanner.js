@@ -18,9 +18,14 @@ export const META_VALUE_MAX_LEN = 100_000;
 let scanRunning = false;
 export function isScanRunning() { return scanRunning; }
 
+// Not ON CONFLICT DO NOTHING: that still advances the AUTOINCREMENT counter for
+// every known folder, so each scan would change the database and backup.js could
+// never recognise it as unchanged.
 export const upsertFolder = db.prepare(`
-  INSERT INTO folders (path, name, parent_path) VALUES (?, ?, ?)
-  ON CONFLICT(path) DO NOTHING
+  INSERT INTO folders (path, name, parent_path)
+  SELECT v.path, v.name, v.parent_path
+  FROM (SELECT ? AS path, ? AS name, ? AS parent_path) v
+  WHERE NOT EXISTS (SELECT 1 FROM folders f WHERE f.path = v.path)
 `);
 
 const upsertImage = db.prepare(`

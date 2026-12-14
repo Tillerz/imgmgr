@@ -7,6 +7,7 @@ import db from './db.js';
 import { runScan, isScanRunning } from './scanner.js';
 import { backfillGenParams, recomputePhashes, recomputePrompts } from './migrate.js';
 import { startWatcher } from './watcher.js';
+import { startBackups } from './backup.js';
 import imageRoutes from './routes/images.js';
 import folderRoutes from './routes/folders.js';
 import duplicateRoutes from './routes/duplicates.js';
@@ -166,6 +167,8 @@ app.listen(config.port, () => {
       console.log(`Phrase index: ${r.stored} phrases from ${r.prompts} prompts (${r.ms} ms)`);
     } catch (e) { console.error('Phrase index error:', e); }
   }, 5000).unref?.();
+
+  startBackups();
 
   if (config.scanOnStart) {
     console.log('Starting initial scan...');

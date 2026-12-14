@@ -33,6 +33,7 @@ server/           Express API + all domain logic
   caption.js      SDNext VQA captioning
   migrate.js      one-time backfills (guarded, run at startup)
   watcher.js      chokidar on today's dated folder (opt-in)
+  backup.js       daily DB copy to config.backupDir (off when empty); snapshot runs in backup-worker.js
   events.js       SSE client registry + broadcast
   routes/         images.js (the big one), folders.js, duplicates.js, tags.js, phrases.js
 client/

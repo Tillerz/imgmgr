@@ -81,6 +81,8 @@ Edit `config.json` to point at your image root:
 | `watchForChanges` | `false` | Enable live file watching |
 | `watchInterval` | `5000` | Polling interval in ms (used on DrvFs/WSL2 mounts) |
 | `trashDirName` | `trash` | Sub-directory of `cacheDir` where deleted images are moved (recoverable) |
+| `backupDir` | *(empty)* | Folder for a daily copy of the database. Empty = no backups. See [Database backup](#database-backup) |
+| `backupKeep` | `5` | How many daily backups to keep |
 | `sdnextUrl` | `http://127.0.0.1:7860` | SDNext server used for AI captioning (its `/sdapi/v1/vqa` endpoint) |
 | `captionModel` | `Google Gemma 3 4B` | VQA model name requested for captions (must exist on the SDNext server) |
 | `captionQuestion` | `describe the image` | Prompt/question sent to the caption model |
@@ -392,6 +394,14 @@ Settings/Image Paths:
 
   Base images folder: /some path here/2026 (adjust this to the current year)
 ```
+
+### Database backup
+
+Ratings, tags and captions exist only in the database (`.cache/imgmgr.db`), not in the image files. Set `backupDir` in `config.json` to a folder on another drive, for example `"/mnt/c/backups/imgmgr"`, and restart the server. The folder is created if its parent exists.
+
+While the server runs, it saves one copy per day as `imgmgr-YYYY-MM-DD.db` and keeps the newest `backupKeep` copies. Days without any change are skipped. Image files, thumbnails and the trash are not included.
+
+To restore: stop the server, delete `.cache/imgmgr.db-wal` and `.cache/imgmgr.db-shm` if they exist, copy a backup over `.cache/imgmgr.db`, and start the server.
 
 ### Triggering a manual scan
 

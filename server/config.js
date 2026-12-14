@@ -16,6 +16,9 @@ const defaults = {
   scanOnStart: true,
   watchForChanges: false,
   trashDirName: 'trash',
+  // Daily copy of the database, ideally on another drive. Empty = no backups.
+  backupDir: '',
+  backupKeep: 5,
   // SDNext server used for VQA image captioning (/sdapi/v1/vqa).
   sdnextUrl: 'http://127.0.0.1:7860',
   captionModel: 'Google Gemma 3 4B',
